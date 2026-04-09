@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>🎀</title>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:linear-gradient(135deg,#020617,#1e1b4b,#3b0764);
+  color:white;
+}
+
+.container{
+  display:flex;
+  height:100vh;
+}
+
+/* TABLERO */
+#left{
+  flex:1;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+
+#game{
+  display:grid;
+  gap:6px;
+}
+
+/* CELDAS */
+.cell{
+  width:70px;
+  height:70px;
+  background:#1e293b;
+  border-radius:12px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:26px;
+  box-shadow:0 0 5px rgba(255,255,255,0.05);
+}
+
+.wall{background:#475569;}
+.goal{background:#facc15;color:black;}
+.active{background:#22c55e;}
+
+/* PANEL */
+#right{
+  flex:1;
+  padding:20px;
+}
+
+.titulo{
+  text-align:center;
+  font-size:28px;
+  color:#f9a8d4;
+  text-shadow:0 0 10px #f472b6, 0 0 20px #ec4899;
+  margin-bottom:10px;
+}
+
+button{
+  margin:5px;
+  padding:12px;
+  border:none;
+  border-radius:12px;
+  background:linear-gradient(45deg,#f472b6,#ec4899);
+  color:white;
+  cursor:pointer;
+  box-shadow:0 0 10px #f472b6;
+  transition:0.2s;
+}
+
+button:hover{
+  transform:scale(1.08);
+  box-shadow:0 0 15px #ec4899;
+}
+
+.panel{
+  background:rgba(30,41,59,0.8);
+  backdrop-filter:blur(6px);
+  border:1px solid rgba(244,114,182,0.3);
+  padding:12px;
+  margin-top:12px;
+  border-radius:12px;
+}
+
+#msg{
+  margin-top:10px;
+  font-weight:bold;
+  font-size:18px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<!-- TABLERO -->
+<div id="left">
+  <div id="game"></div>
+</div>
+
+<!-- PANEL DERECHO -->
+<div id="right">
+
+<h2 class="titulo">🎀 Pink Logic ✨</h2>
+
+<div id="levelInfo" class="panel"></div>
+
+<div id="controls"></div>
+
+<div class="panel">
+<b>📘 Comandos</b><br><br>
+⬆ Avanzar → se mueve hacia adelante<br>
+↩ Izquierda → gira a la izquierda<br>
+↪ Derecha → gira a la derecha<br>
+💡 Encender → activa la estrella<br>
+🔁 Bucle → repite el último comando 3 veces
+</div>
+
+<div class="panel">
+<b>📜 Programa</b>
+<ol id="list"></ol>
+</div>
+
+<div id="msg"></div>
+
+</div>
+</div>
+
+<script>
+const grid=document.getElementById("game");
+const list=document.getElementById("list");
+const controls=document.getElementById("controls");
+const msg=document.getElementById("msg");
+const levelInfo=document.getElementById("levelInfo");
+
+let level=0;
+
+const levels=[
+
+{
+ size:5,
+ walls:[],
+ goals:[{x:4,y:2}],
+ start:{x:0,y:2,dir:"right"},
+ commands:["F"],
+ text:"Nivel 1: Usa ⬆ para llegar a la estrella ⭐"
+},
+
+{
+ size:5,
+ walls:[[2,2]],
+ goals:[{x:4,y:1,on:false}],
+ start:{x:0,y:2,dir:"right"},
+ commands:["F","L","R","A"],
+ text:"Nivel 2: Usa giros ↩ ↪ para esquivar y luego activa la estrella 💡"
+},
+
+{
+ size:5,
+ walls:[[2,2],[3,2]],
+ goals:[{x:4,y:4,on:false}],
+ start:{x:0,y:4,dir:"right"},
+ commands:["F","L","R","A","B"],
+ text:"Nivel 3: Usa el bucle 🔁 para repetir movimientos"
+}
+
+];
+
+let robot,goals,walls,program=[],size;
+
+function loadLevel(){
+ let l=levels[level];
+ size=l.size;
+ robot={...l.start};
+ goals=JSON.parse(JSON.stringify(l.goals));
+ walls=l.walls;
+ program=[];
+ levelInfo.textContent=l.text;
+ createControls(l.commands);
+ render();
+ msg.textContent="";
+}
+
+function createControls(cmds){
+ controls.innerHTML="";
+
+ if(cmds.includes("F")) controls.innerHTML+=`<button onclick="add('F')">⬆</button>`;
+ if(cmds.includes("L")) controls.innerHTML+=`<button onclick="add('L')">↩</button>`;
+ if(cmds.includes("R")) controls.innerHTML+=`<button onclick="add('R')">↪</button>`;
+ if(cmds.includes("A")) controls.innerHTML+=`<button onclick="add('A')">💡</button>`;
+ if(cmds.includes("B")) controls.innerHTML+=`<button onclick="loop()">🔁</button>`;
+
+ controls.innerHTML+=`<br>
+ <button onclick="run()">▶ Ejecutar</button>
+ <button onclick="reset()">🔄 Reiniciar</button>`;
+}
+
+function draw(){
+ grid.style.gridTemplateColumns=`repeat(${size},70px)`;
+ grid.innerHTML="";
+
+ for(let y=0;y<size;y++){
+  for(let x=0;x<size;x++){
+    let c=document.createElement("div");
+    c.className="cell";
+
+    if(walls.some(w=>w[0]==x&&w[1]==y)) c.classList.add("wall");
+
+    let g=goals.find(g=>g.x==x&&g.y==y);
+    if(g){
+      c.classList.add(g.on?"active":"goal");
+      c.textContent="⭐";
+    }
+
+    if(robot.x==x&&robot.y==y){
+      let d={up:"👧⬆",down:"👧⬇",left:"👧⬅",right:"👧➡"};
+      c.textContent=d[robot.dir];
+    }
+
+    grid.appendChild(c);
+  }
+ }
+}
+
+function add(c){
+ program.push(c);
+ render();
+}
+
+function loop(){
+ if(program.length){
+   program.push({type:"loop", cmd:program[program.length-1]});
+ }
+ render();
+}
+
+function render(){
+ list.innerHTML="";
+ const symbols={F:"⬆",L:"↩",R:"↪",A:"💡"};
+
+ program.forEach(p=>{
+   let li=document.createElement("li");
+
+   if(typeof p==="object"){
+     li.textContent="🔁 (" + symbols[p.cmd] + " x3)";
+   }else{
+     li.textContent=symbols[p];
+   }
+
+   list.appendChild(li);
+ });
+
+ draw();
+}
+
+function move(){
+ let nx=robot.x;
+ let ny=robot.y;
+
+ if(robot.dir=="right") nx++;
+ if(robot.dir=="left") nx--;
+ if(robot.dir=="up") ny--;
+ if(robot.dir=="down") ny++;
+
+ if(nx<0||ny<0||nx>=size||ny>=size) return;
+ if(walls.some(w=>w[0]==nx&&w[1]==ny)) return;
+
+ robot.x=nx;
+ robot.y=ny;
+}
+
+function turnL(){
+ let d=["up","left","down","right"];
+ robot.dir=d[(d.indexOf(robot.dir)+1)%4];
+}
+
+function turnR(){
+ let d=["up","right","down","left"];
+ robot.dir=d[(d.indexOf(robot.dir)+1)%4];
+}
+
+function activate(){
+ let g=goals.find(g=>g.x==robot.x&&g.y==robot.y);
+ if(g) g.on=true;
+}
+
+function execute(c){
+ if(c=="F") move();
+ if(c=="L") turnL();
+ if(c=="R") turnR();
+ if(c=="A") activate();
+}
+
+async function run(){
+ for(let c of program){
+   await new Promise(r=>setTimeout(r,400));
+
+   if(typeof c==="object"){
+     for(let i=0;i<3;i++){
+       await new Promise(r=>setTimeout(r,250));
+       execute(c.cmd);
+       draw();
+     }
+   }else{
+     execute(c);
+     draw();
+   }
+ }
+
+ if(level==0){
+   let g=goals[0];
+   if(robot.x==g.x && robot.y==g.y){
+     msg.textContent="🏆 Nivel superado";
+     level++;
+     setTimeout(loadLevel,1000);
+   }else{
+     msg.textContent="❌ Llega a la estrella";
+   }
+   return;
+ }
+
+ if(goals.every(g=>g.on)){
+   msg.textContent="🏆 Nivel superado";
+   level++;
+   if(level<levels.length) setTimeout(loadLevel,1000);
+   else msg.textContent="🎉 COMPLETASTE TODO";
+ }else{
+   msg.textContent="❌ Activa la estrella";
+ }
+}
+
+function reset(){loadLevel();}
+
+loadLevel();
+</script>
+
+</body>
+</html>
